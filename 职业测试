@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>职业天赋深度测试（88题 · 免费）</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- jsPDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <style>
+    :root{--bg:#f6f8ff;--card:#fff;--accent:#2b6ef6;--muted:#6b7280}
+    *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial}
+    body{margin:0;background:linear-gradient(180deg,#eef4ff 0%,var(--bg)100%);color:#111}
+    .wrap{max-width:980px;margin:18px auto;padding:16px}
+    .card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 8px 30px rgba(18,34,86,0.06)}
+    h1{margin:0 0 6px;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:14px}
+    .progress{height:10px;background:#eef4ff;border-radius:999px;margin-top:10px;overflow:hidden}
+    .prog-inner{height:100%;background:linear-gradient(90deg,var(--accent),#6e9bff);width:0%}
+    .question{padding:10px;border-radius:10px;margin:10px 0;background:#fbfdff;border:1px solid #eef4ff}
+    .qtext{font-weight:600;margin-bottom:8px}
+    .options{display:flex;gap:8px;flex-wrap:wrap}
+    .opt{flex:1;min-width:56px;text-align:center;padding:8px;border-radius:8px;border:1px solid #e6eefc;background:white;cursor:pointer}
+    .opt.selected{background:linear-gradient(90deg,var(--accent),#6e9bff);color:white;border-color:transparent}
+    .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:white;cursor:pointer}
+    button.secondary{background:#fff;color:var(--accent);border:1px solid #dbe6ff}
+    .center{text-align:center}
+    .small{font-size:13px;color:var(--muted)}
+    #result-area{display:none}
+    .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    @media(max-width:820px){.result-grid{grid-template-columns:1fr}}
+    .chip{padding:6px 10px;border-radius:999px;background:#f1f6ff;border:1px solid #e6eefc;font-size:13px}
+    footer{margin-top:16px;text-align:center;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>职业天赋深度测试（88题 · 免费）</h1>
+      <p class="lead">约10~18分钟完成。结果即时生成：8维度雷达图 + 职业天赋类型 + 免费文字报告 + 可下载 PDF。</p>
+      <div class="progress" aria-hidden><div class="prog-inner" id="prog"></div></div>
+    </div>
+
+    <div id="quiz-area" class="card"></div>
+
+    <div id="result-area" class="card">
+      <div class="center">
+        <h2 id="result-title">你的职业天赋报告</h2>
+        <p class="small">下面是基于你回答生成的 8 维度得分与个性化解读（免费）。</p>
+      </div>
+
+      <div class="result-grid" style="margin-top:12px">
+        <div>
+          <canvas id="radar" height="360"></canvas>
+        </div>
+        <div>
+          <div id="summary-text"></div>
+          <div style="margin-top:12px">
+            <button id="download-pdf">下载 PDF 报告</button>
+            <button id="restart" class="secondary">重新测试</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px" id="detail-text"></div>
+    </div>
+
+    <footer class="card small">© 职业天赋测试 • 免费版 • 若需付费深度报告/品牌定制请联系</footer>
+  </div>
+
+<script>
+/* ================== 题库（88题）与维度分配 ==================
+维度 keys:
+ES - 情绪稳定 (10)
+AR - 行动力/冒险 (11)
+RS - 人际洞察 (11)
+AT - 依恋/关系安全 (10)
+WF - 财富执行 (11)
+ST - 战略思维 (11)
+CR - 创造力 (12)
+OR - 系统性/秩序 (12)
+部分题为反向题（rev:true）
+*/
+
+/* QUESTIONS array: id 1..88 */
+const QUESTIONS = [
+  // ES 1-10
+  {id:1, text:"遇到突发状况时，我能迅速冷静并找到应对方法。", dim:"ES"},
+  {id:2, text:"小事会长期让我放心不下（容易反复担忧）。", dim:"ES", rev:true},
+  {id:3, text:"面对压力，我能保持稳定完成工作。", dim:"ES"},
+  {id:4, text:"别人的评价会很长时间影响我的情绪（容易在意）。", dim:"ES", rev:true},
+  {id:5, text:"我能迅速从挫折中恢复并继续前进。", dim:"ES"},
+  {id:6, text:"在高度忙碌时我仍能维持高效。", dim:"ES"},
+  {id:7, text:"遇到外界情绪波动，我很容易被带动（情绪受外界影响大）。", dim:"ES", rev:true},
+  {id:8, text:"遇到冲突时，我通常能理性处理并不被情绪牵着走。", dim:"ES"},
+  {id:9, text:"我在压力下能保持理智判断而不做出冲动决定。", dim:"ES"},
+  {id:10, text:"当事情不顺时，我会迅速调整计划而不是长期消沉。", dim:"ES"},
+
+  // AR 11-21 (11题)
+  {id:11, text:"我愿意为有潜力但不确定的项目投入时间与精力。", dim:"AR"},
+  {id:12, text:"面对未知，我倾向于马上尝试而不是一直犹豫。", dim:"AR"},
+  {id:13, text:"我喜欢在工作中承担推动变革或领导角色。", dim:"AR"},
+  {id:14, text:"失败不会让我轻易放弃新的尝试。", dim:"AR"},
+  {id:15, text:"我更看重潜在回报而愿意承担相应风险。", dim:"AR"},
+  {id:16, text:"我在机会面前能够快速做决策并行动。", dim:"AR"},
+  {id:17, text:"我经常主动提出实验性的想法并试验。", dim:"AR"},
+  {id:18, text:"遇到困难时，我更倾向于马上动手而不是继续计划。", dim:"AR"},
+  {id:19, text:"我有时会因为过快行动而忽略潜在风险（冲动）。", dim:"AR", rev:true},
+  {id:20, text:"我能在不完美的条件下启动项目并从中学习。", dim:"AR"},
+  {id:21, text:"面对需要快速调整的环境，我适应得比较快。", dim:"AR"},
+
+  // RS 22-32 (11题)
+  {id:22, text:"我容易读懂他人的感受与想法（高共情）。", dim:"RS"},
+  {id:23, text:"我在团队中能平衡不同人的需求并促成合作。", dim:"RS"},
+  {id:24, text:"我善于表达并能让别人与我建立连接。", dim:"RS"},
+  {id:25, text:"我在社交环境中通常能很快找到话题。", dim:"RS"},
+  {id:26, text:"我经常注意到团队成员的情绪变化并做出回应。", dim:"RS"},
+  {id:27, text:"我在与人合作时会主动承担协调任务。", dim:"RS"},
+  {id:28, text:"他人的批评会让我长时间反复思考（较敏感）。", dim:"RS", rev:true},
+  {id:29, text:"我在与人产生矛盾时，倾向于主动修复关系。", dim:"RS"},
+  {id:30, text:"我能在不同类型的人之间建立信任。", dim:"RS"},
+  {id:31, text:"我不擅长掩饰自己的情绪（情绪外显）。", dim:"RS", rev:true},
+  {id:32, text:"我在公开场合表达自己的观点时相对自如。", dim:"RS"},
+
+  // AT 33-42 (10题) 依恋/关系安全
+  {id:33, text:"我依赖他人来确认自己的决策（较依赖）。", dim:"AT", rev:true},
+  {id:34, text:"我在重要关系中通常感到安全和被支持。", dim:"AT"},
+  {id:35, text:"我在关系遇到问题时容易过度担忧对方是否离开我。", dim:"AT", rev:true},
+  {id:36, text:"我更倾向于独立处理问题而不是寻求大量帮助。", dim:"AT"},
+  {id:37, text:"我信任同事并乐于与他们共同承担责任。", dim:"AT"},
+  {id:38, text:"在重要关系中，我需要频繁获得确认（不太安全感）。", dim:"AT", rev:true},
+  {id:39, text:"我通常能在关系中保持界限并表达需要。", dim:"AT"},
+  {id:40, text:"亲密关系中的冲突会让我长期陷入情绪漩涡。", dim:"AT", rev:true},
+  {id:41, text:"我在团队或伙伴关系中能保持稳定的信任感。", dim:"AT"},
+  {id:42, text:"我在建立长期合作关系上相对自信和从容。", dim:"AT"},
+
+  // WF 43-53 (11题) 财富/执行
+  {id:43, text:"我在处理资源时有清晰的计划与步骤。", dim:"WF"},
+  {id:44, text:"把想法变成可执行项目是我的强项。", dim:"WF"},
+  {id:45, text:"我能发现别人忽视的商业/变现机会。", dim:"WF"},
+  {id:46, text:"我愿意为长期目标放弃短期的享受。", dim:"WF"},
+  {id:47, text:"我在复杂财务或项目问题上能提出务实方案。", dim:"WF"},
+  {id:48, text:"我能把零散资源整合成有价值的产出。", dim:"WF"},
+  {id:49, text:"我在执行计划时会按时检查并调整节奏。", dim:"WF"},
+  {id:50, text:"我容易冲动消费或在资源上缺乏自制（不稳健）。", dim:"WF", rev:true},
+  {id:51, text:"我会主动为实现目标设立阶段性 KPI 并推进。", dim:"WF"},
+  {id:52, text:"当面对复杂项目时，我能划分任务并合理分配资源。", dim:"WF"},
+  {id:53, text:"我在实现目标的过程中注重可衡量的成果。", dim:"WF"},
+
+  // ST 54-64 (11题) 战略思维
+  {id:54, text:"我擅长从宏观上把握趋势并做出判断。", dim:"ST"},
+  {id:55, text:"我会提前规划并为未来做多套方案准备。", dim:"ST"},
+  {id:56, text:"我能从碎片信息中构建长期战略。", dim:"ST"},
+  {id:57, text:"我在面对不确定性时会考虑长期影响而不是短期收益。", dim:"ST"},
+  {id:58, text:"我常常能预测行业或市场的小幅变化并利用它。", dim:"ST"},
+  {id:59, text:"我会主动学习不同领域以构建跨界判断力。", dim:"ST"},
+  {id:60, text:"我在制定策略时会考虑资源与人力的长期成本。", dim:"ST"},
+  {id:61, text:"我有时会过分纠结未来的不确定性（拖延规划）。", dim:"ST", rev:true},
+  {id:62, text:"我能在团队中提供明确的长期方向与愿景。", dim:"ST"},
+  {id:63, text:"我能在复杂情境下发现关键杠杆点。", dim:"ST"},
+  {id:64, text:"我倾向于将决策建立在多元数据与观察之上。", dim:"ST"},
+
+  // CR 65-76 (12题) 创造力
+  {id:65, text:"我经常有新奇的点子跳出来。", dim:"CR"},
+  {id:66, text:"我喜欢打破常规去寻找不同的解决方案。", dim:"CR"},
+  {id:67, text:"我在表达创意时能用具体方式让别人理解。", dim:"CR"},
+  {id:68, text:"别人常认为我有独特的想象力。", dim:"CR"},
+  {id:69, text:"我在创意过程中愿意尝试各种荒诞的设想。", dim:"CR"},
+  {id:70, text:"我能把抽象想法变成现实的作品或产品。", dim:"CR"},
+  {id:71, text:"我在创作时容易受到环境的启发。", dim:"CR"},
+  {id:72, text:"我不喜欢重复性高且没有创意空间的工作。", dim:"CR"},
+  {id:73, text:"遇到限制时，我能用另类思路突破局限。", dim:"CR"},
+  {id:74, text:"我愿意为创意输出投入大量时间打磨。", dim:"CR"},
+  {id:75, text:"我常能把复杂问题用简单而有感染力的方式表达。", dim:"CR"},
+  {id:76, text:"我有时会为追求创意而忽视实际执行细节（需要平衡）。", dim:"CR", rev:true},
+
+  // OR 77-88 (12题) 系统/秩序
+  {id:77, text:"我喜欢把事情按步骤分解并建立流程。", dim:"OR"},
+  {id:78, text:"我在复杂任务中保持条理性并记录关键数据。", dim:"OR"},
+  {id:79, text:"我擅长制定标准与流程以提升效率。", dim:"OR"},
+  {id:80, text:"我对细节非常敏感并会逐项核对。", dim:"OR"},
+  {id:81, text:"我更喜欢在规则明确的环境中工作。", dim:"OR"},
+  {id:82, text:"我能把碎片化工作整合成有序体系。", dim:"OR"},
+  {id:83, text:"我在执行过程中会定期回顾与优化流程。", dim:"OR"},
+  {id:84, text:"我有时会过分追求完美而影响进度（拖延）。", dim:"OR", rev:true},
+  {id:85, text:"我善于使用工具与表格来管理工作进度。", dim:"OR"},
+  {id:86, text:"我喜欢用清晰的规则来分配角色与职责。", dim:"OR"},
+  {id:87, text:"我在大型项目中能构建可复制的工作模板。", dim:"OR"},
+  {id:88, text:"面对混乱情境时，我会第一时间梳理现状并制定优先级。", dim:"OR"}
+];
+
+/* ===================== STATE ===================== */
+const PAGE_SIZE = 8; // 每页题数
+let STATE = {
+  answers: Array(89).fill(null), // 1..88
+  page: 0
+};
+
+/* ========== 渲染题目分页 ========== */
+function renderQuiz(){
+  const area = document.getElementById('quiz-area');
+  area.innerHTML = '';
+  const totalPages = Math.ceil(QUESTIONS.length / PAGE_SIZE);
+  const start = STATE.page * PAGE_SIZE;
+  const pageQuestions = QUESTIONS.slice(start, start + PAGE_SIZE);
+
+  const info = document.createElement('div');
+  info.className = 'small';
+  info.innerHTML = `第 ${STATE.page + 1} / ${totalPages} 页 · 共 ${QUESTIONS.length} 题`;
+  area.appendChild(info);
+
+  pageQuestions.forEach(q=>{
+    const wrapper = document.createElement('div');
+    wrapper.className = 'question';
+    wrapper.id = 'q-'+q.id;
+    wrapper.innerHTML = `
+      <div class="qtext">Q${q.id}. ${q.text}</div>
+      <div class="options" data-qid="${q.id}">
+        <div class="opt" data-value="1">1<br><span class="small">完全不符合</span></div>
+        <div class="opt" data-value="2">2<br><span class="small">不太符合</span></div>
+        <div class="opt" data-value="3">3<br><span class="small">一般</span></div>
+        <div class="opt" data-value="4">4<br><span class="small">比较符合</span></div>
+        <div class="opt" data-value="5">5<br><span class="small">非常符合</span></div>
+      </div>
+    `;
+    area.appendChild(wrapper);
+
+    const opts = wrapper.querySelectorAll('.opt');
+    // restore selection if exists
+    const prev = STATE.answers[q.id];
+    if(prev !== null){
+      opts.forEach(x=>{ if(Number(x.dataset.value) === prev) x.classList.add('selected'); });
+    }
+
+    opts.forEach(o => o.addEventListener('click', () => {
+      const val = Number(o.dataset.value);
+      const qid = Number(wrapper.querySelector('.options').dataset.qid);
+      STATE.answers[qid] = val;
+      opts.forEach(x=>x.classList.remove('selected'));
+      o.classList.add('selected');
+      updateProgress();
+    }));
+  });
+
+  // pager
+  const pager = document.createElement('div');
+  pager.className = 'pager';
+  pager.innerHTML = `
+    <div>
+      <button id="prev" class="secondary">上一页</button>
+      <button id="next">下一页</button>
+    </div>
+    <div class="small">
+      已答 ${STATE.answers.slice(1).filter(v=>v!==null).length} / ${QUESTIONS.length} 题
+    </div>
+  `;
+  area.appendChild(pager);
+
+  document.getElementById('prev').onclick = () => {
+    if(STATE.page > 0){ STATE.page--; renderQuiz(); scrollTop(); }
+  };
+  document.getElementById('next').onclick = () => {
+    const total = Math.ceil(QUESTIONS.length / PAGE_SIZE);
+    if(STATE.page < total - 1){
+      STATE.page++; renderQuiz(); scrollTop();
+    } else {
+      // last页：显示提交按钮确认
+      if(confirm('已到最后一页，是否根据当前作答生成报告？（推荐完成所有题目）')){
+        computeAndShowResult();
+      }
+    }
+  };
+
+  updateProgress();
+  scrollTop();
+}
+
+function scrollTop(){ window.scrollTo({top:0,behavior:'smooth'}); }
+
+function updateProgress(){
+  const answered = STATE.answers.slice(1).filter(v=>v!==null).length;
+  const pct = Math.round(answered / QUESTIONS.length * 100);
+  document.getElementById('prog').style.width = pct + '%';
+}
+
+/* ========== 计算分数与展现结果 ========== */
+function computeAndShowResult(){
+  // allow partial but warn
+  const answered = STATE.answers.slice(1).filter(v=>v!==null).length;
+  if(answered < QUESTIONS.length){
+    if(!confirm('你未完成全部题目，是否根据当前回答生成报告？（建议完成全部以获得更准确结果）')) return;
+  }
+
+  // dims bucket
+  const dims = {ES:[], AR:[], RS:[], AT:[], WF:[], ST:[], CR:[], OR:[]};
+  QUESTIONS.forEach(q=>{
+    let val = STATE.answers[q.id];
+    if(val === null) val = 3; // 填补中性
+    if(q.rev) val = 6 - val; // 反向编码
+    dims[q.dim].push(val);
+  });
+
+  // calculate percent scores 0-100
+  const scores = {};
+  Object.keys(dims).forEach(k=>{
+    const arr = dims[k];
+    const sum = arr.reduce((s,x)=>s+x,0);
+    const max = arr.length * 5;
+    scores[k] = Math.round((sum / max) * 100);
+  });
+
+  showResult(scores);
+}
+
+/* ========== 显示结果 ========== */
+let radarChart = null;
+function showResult(scores){
+  document.getElementById('quiz-area').style.display = 'none';
+  document.getElementById('result-area').style.display = 'block';
+
+  const labels = [
+    '情绪稳定 (ES)',
+    '行动/冒险 (AR)',
+    '人际洞察 (RS)',
+    '依恋安全 (AT)',
+    '财富执行 (WF)',
+    '战略思维 (ST)',
+    '创造力 (CR)',
+    '系统性/秩序 (OR)'
+  ];
+  const data = [
+    scores.ES, scores.AR, scores.RS, scores.AT,
+    scores.WF, scores.ST, scores.CR, scores.OR
+  ];
+
+  const ctx = document.getElementById('radar').getContext('2d');
+  if(radarChart) radarChart.destroy();
+  radarChart = new Chart(ctx, {
+    type: 'radar',
+    data: {
+      labels: labels,
+      datasets:[{
+        label:'你的得分（0-100）',
+        data,
+        fill:true,
+        backgroundColor:'rgba(43,110,246,0.12)',
+        borderColor:'rgba(43,110,246,0.95)',
+        pointBackgroundColor:'rgba(43,110,246,1)'
+      }]
+    },
+    options:{
+      scales:{ r:{min:0,max:100,ticks:{stepSize:25}} },
+      plugins:{legend:{display:false}}
+    }
+  });
+
+  // top two dims
+  const sorted = Object.entries(scores).sort((a,b)=>b[1]-a[1]);
+  const top2 = sorted.slice(0,2).map(x=>x[0]); // e.g. ["CR","AR"]
+  const typeTag = getTypeByTop(top2, scores);
+
+  document.getElementById('result-title').textContent = `你的职业天赋：${typeTag.name}`;
+  document.getElementById('summary-text').innerHTML = `
+    <div style="margin-top:6px"><strong>核心天赋：</strong><span class="chip">${typeTag.short}</span></div>
+    <div style="margin-top:10px" class="small">${typeTag.desc_short}</div>
+    <div style="margin-top:10px" class="small"><strong>8维得分：</strong> ES ${scores.ES} · AR ${scores.AR} · RS ${scores.RS} · AT ${scores.AT} · WF ${scores.WF} · ST ${scores.ST} · CR ${scores.CR} · OR ${scores.OR}</div>
+  `;
+
+  document.getElementById('detail-text').innerHTML = buildDetailText(scores, typeTag);
+
+  document.getElementById('download-pdf').onclick = () => downloadPdf(scores, typeTag);
+  document.getElementById('restart').onclick = () => {
+    STATE.answers = Array(89).fill(null);
+    STATE.page = 0;
+    document.getElementById('quiz-area').style.display = 'block';
+    document.getElementById('result-area').style.display = 'none';
+    renderQuiz();
+  };
+}
+
+/* ==== 根据前两项维度生成类型（简单映射，可后续扩充） ==== */
+function getTypeByTop(top, scores){
+  // top is array like ["CR","AR"]
+  const a = top[0], b = top[1];
+  const key = a + '_' + b;
+
+  // mapping common combos (we'll include symmetric cases)
+  const map = {
+    'CR_AR': {name:'创意执行者', short:'创意 + 行动', desc_short:'你既有丰富的创意，又能快速付诸行动，适合创作型创业、产品经理、内容创业。'},
+    'AR_CR': {name:'创意执行者', short:'创意 + 行动', desc_short:'你既有丰富的创意，又能快速付诸行动，适合创作型创业、产品经理、内容创业。'},
+
+    'ST_WF': {name:'策略财富型', short:'战略 + 执行', desc_short:'你擅长长远布局与把计划落地，适合商业策略、运营高管、投资分析。'},
+    'WF_ST': {name:'策略财富型', short:'战略 + 执行', desc_short:'你擅长长远布局与把计划落地，适合商业策略、运营高管、投资分析。'},
+
+    'OR_ST': {name:'系统化专家', short:'系统 + 战略', desc_short:'你擅长搭建流程与长期规划，适合流程优化、运营、项目管理、咨询。'},
+    'ST_OR': {name:'系统化专家', short:'系统 + 战略', desc_short:'你擅长搭建流程与长期规划，适合流程优化、运营、项目管理、咨询。'},
+
+    'RS_AT': {name:'人际协调者', short:'人际 + 关系', desc_short:'你在人际沟通与关系维护上有天然优势，适合 HR、客户成功、教育与社群管理。'},
+    'AT_RS': {name:'人际协调者', short:'人际 + 关系', desc_short:'你在人际沟通与关系维护上有天然优势，适合 HR、客户成功、教育与社群管理。'},
+
+    'ES_OR': {name:'稳健执行者', short:'情绪稳定 + 系统', desc_short:'你能在压力下稳定执行并建立体系，适合财务、法务、供应链等需要高可靠性的岗位。'},
+    'OR_ES': {name:'稳健执行者', short:'情绪稳定 + 系统', desc_short:'你能在压力下稳定执行并建立体系，适合财务、法务、供应链等需要高可靠性的岗位。'},
+
+    'AR_WF': {name:'商业驱动者', short:'行动 + 财富', desc_short:'你有行动力且具商业敏感，适合创业、业务拓展与销售管理。'},
+    'WF_AR': {name:'商业驱动者', short:'行动 + 财富', desc_short:'你有行动力且具商业敏感，适合创业、业务拓展与销售管理。'},
+
+    'CR_ST': {name:'创新战略家', short:'创意 + 战略', desc_short:'你既能提出新颖点子，又能看到其长期价值，适合产品策略、品牌策划、创新顾问。'},
+    'ST_CR': {name:'创新战略家', short:'创意 + 战略', desc_short:'你既能提出新颖点子，又能看到其长期价值，适合产品策略、品牌策划、创新顾问。'},
+
+    // fallbacks
+  };
+
+  if(map[key]) return map[key];
+
+  // fallback based on highest single dim
+  const single = top[0];
+  const fallback = {
+    'CR': {name:'创意型人才', short:'创意主导', desc_short:'你以创意著称，适合内容、设计、产品和艺术类工作。'},
+    'AR': {name:'行动型人才', short:'快速行动', desc_short:'你以行动力见长，适合创业、业务拓展和项目推进角色。'},
+    'WF': {name:'执行落地型', short:'财富执行', desc_short:'你擅长把事情做成，适合运营、项目管理与商业执行岗位。'},
+    'ST': {name:'战略型人才', short:'长线战略', desc_short:'你适合在宏观层面做判断与布局，适合策略类岗位。'},
+    'OR': {name:'系统化人才', short:'建立体系', desc_short:'你擅长建立流程与标准，适合运营/管理/咨询岗位。'},
+    'RS': {name:'人际型人才', short:'关系建立', desc_short:'你擅长沟通与协作，适合 HR、客户或社群岗位。'},
+    'ES': {name:'稳定型人才', short:'稳健可靠', desc_short:'你在压力下从容，是团队的稳定器，适合需要高可靠性的岗位。'},
+    'AT': {name:'关系安全型', short:'关系稳定', desc_short:'你擅长建立长期合作，适合客服/HR/教育与团队支持岗位。'}
+  };
+  return fallback[single] || {name:'多面型人才', short:'多维发展', desc_short:'你的能力分布均衡，可在不同类型岗位中找到契合点。'};
+}
+
+/* ========== 构建详细解读（免费版简短） ========== */
+function buildDetailText(scores, typeTag){
+  const parts = [];
+  parts.push(`<h3>简短解读（免费）</h3>`);
+  parts.push(`<p><strong>你的类型：</strong> ${typeTag.name} — ${typeTag.short}</p>`);
+  parts.push(`<p><strong>核心建议：</strong> ${typeTag.desc_short}</p>`);
+  parts.push(`<hr>`);
+  parts.push(`<h4>各维度说明与建议</h4>`);
+  const descMap = {
+    ES: '情绪稳定：你在压力下的稳定性与恢复力，越高代表越能冷静应对突发事件。',
+    AR: '行动/冒险：你的主动性与对风险/尝试的容忍度，越高代表越愿意尝试与推动变革。',
+    RS: '人际洞察：你读懂他人、沟通与建立关系的能力，越高代表人际资源更容易积累。',
+    AT: '依恋/关系安全：你在关系中的安全感与依赖程度，越高代表更容易建立稳定合作。',
+    WF: '财富执行：把想法变成可实现价值的能力，越高代表更擅长落地与变现。',
+    ST: '战略思维：从长期与全局看问题的能力，越高代表更适合决策与布局。',
+    CR: '创造力：产生新想法与打破常规的能力，越高代表创意资源丰富。',
+    OR: '系统性/秩序：建立流程、标准与管理复杂工作的能力，越高代表更擅长组织与管理。'
+  };
+  Object.keys(scores).forEach(k=>{
+    const s = scores[k];
+    let advice = '';
+    if(s >= 75) advice = '这是你的强项，建议在职业路径上以此为主线并承担相应核心角色。';
+    else if(s >= 50) advice = '这是你的中等优势，可作为主攻方向的一部分，同时再培养互补能力。';
+    else advice = '这是你的薄弱点，若想在相关岗位更稳健，建议系统学习与实践补强。';
+    parts.push(`<div style="margin-top:10px"><strong>${k}：${descMap[k]}</strong><div class="small" style="margin-top:6px">得分 ${s} · ${advice}</div></div>`);
+  });
+
+  parts.push(`<hr><p class="small">说明：此为免费简短解读。若需 10~15 页的专业职业报告（含岗位推荐、30日行动计划、详细成长路径、性格阴影分析），可选择付费深度版。</p>`);
+  return parts.join('');
+}
+
+/* ========== PDF 导出（jsPDF） ========== */
+function downloadPdf(scores, typeTag){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const left = 40;
+  let y = 40;
+  doc.setFontSize(18); doc.text('职业天赋测试报告（免费版）', left, y);
+  y += 28;
+  doc.setFontSize(12);
+  doc.text(`类型： ${typeTag.name}  —  ${typeTag.short}`, left, y); y+=18;
+  doc.text(`核心建议： ${typeTag.desc_short}`, left, y); y+=28;
+
+  doc.setFontSize(11);
+  doc.text('8维得分：', left, y); y+=16;
+  Object.keys(scores).forEach(k=>{
+    doc.text(`${k}： ${scores[k]}`, left+10, y); y+=14;
+  });
+  y += 8;
+  doc.text('简短建议：', left, y); y+=14;
+  // add per-dim short advice
+  Object.keys(scores).forEach(k=>{
+    const s = scores[k];
+    let advice = '';
+    if(s >= 75) advice = '强项：可优先发展并担当相关核心任务。';
+    else if(s >= 50) advice = '中等：可作为侧重发展方向。';
+    else advice = '薄弱：建议学习与实践补强。';
+    doc.text(`${k}： ${advice}`, left+10, y); y+=12;
+    if(y > 720){ doc.addPage(); y = 40; }
+  });
+
+  y += 10;
+  doc.setFontSize(10);
+  doc.text('注：本报告为免费短版，由网页即时生成，仅供参考。如需更深度的职业报告，请联系作者定制。', left, y);
+  doc.save('职业天赋测试报告.pdf');
+}
+
+/* ========== 初始化 ========== */
+renderQuiz();
+
+</script>
+</body>
+</html>
